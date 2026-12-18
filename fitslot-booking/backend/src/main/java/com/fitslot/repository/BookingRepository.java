@@ -20,6 +20,12 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
       """)
   List<Booking> search(BookingStatus status, ClassCategory category);
 
+  @Query("""
+      select b from Booking b join fetch b.trainer
+      where b.sessionDate between :first and :last and b.status <> com.fitslot.model.BookingStatus.BOOKED
+      """)
+  List<Booking> completedOrCancelled(LocalDate first, LocalDate last);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select b from Booking b join fetch b.trainer where b.id = :id")
   Optional<Booking> findForUpdate(Long id);

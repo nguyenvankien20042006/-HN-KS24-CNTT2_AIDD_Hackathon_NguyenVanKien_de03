@@ -6,6 +6,10 @@ import com.fitslot.model.Booking;
 import com.fitslot.model.BookingStatus;
 import com.fitslot.model.Trainer;
 import com.fitslot.model.ClassCategory;
+import com.fitslot.model.CancelledBy;
+import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
+import java.util.EnumMap;
 import com.fitslot.model.RescheduleEntry;
 import com.fitslot.repository.RescheduleRepository;
 import org.springframework.transaction.annotation.Transactional;
@@ -174,6 +178,66 @@ public class BookingService {
     booking.setRescheduleCount(booking.getRescheduleCount() + 1);
     booking.setRescheduleFee(booking.getRescheduleFee() + fee);
     return new RescheduleResult(booking, fee, reschedules.findByBookingIdOrderById(id));
+  }
+
+  @Transactional
+  public Booking cancel(Long id, String cancelledBy) {
+    Booking booking = requireBooked(id);
+    if (!"MEMBER".equals(cancelledBy) && !"GYM".equals(cancelledBy)) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "cancelledBy must be MEMBER or GYM");
+    }
+    long notice = ChronoUnit.DAYS.between(getToday(), booking.getSessionDate());
+    if (notice < 0) {
+      throw new ApiException(HttpStatus.CONFLICT, "Confirm a no-show for a past session");
+    }
+    CancelledBy party = CancelledBy.valueOf(cancelledBy);
+    int percent = party == CancelledBy.GYM || notice >= 3 ? 0 : notice == 0 ? 50 : 30;
+    return finishCancellation(booking, party, roundedFee(booking.getPrice(), percent));
+  }
+
+  @Transactional
+  public Booking markAbsent(Long id) {
+    Booking booking = requireBooked(id);
+    if (!booking.getSessionDate().isBefore(getToday())) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only past sessions can be marked absent");
+    }
+    return finishCancellation(booking, CancelledBy.MEMBER, booking.getPrice());
+  }
+
+  private Booking finishCancellation(Booking booking, CancelledBy party, int penalty) {
+    int extraRefund = party == CancelledBy.GYM ? booking.getRescheduleFee() : 0;
+    booking.setCancelFee(penalty);
+    booking.setRefundAmount(booking.getPrice() - penalty + extraRefund);
+    booking.setCancelledBy(party);
+    booking.setCancelledDate(getToday());
+    booking.setStatus(BookingStatus.CANCELLED);
+    return booking;
+  }
+
+  public record CategoryReport(ClassCategory category, int checkedIn, int cancelled, long revenue) {
+    CategoryReport include(Booking booking) {
+      long amount = (long) booking.getPrice() + booking.getRescheduleFee() - booking.getRefundAmount();
+      return new CategoryReport(category,
+          checkedIn + (booking.getStatus() == BookingStatus.CHECKED_IN ? 1 : 0),
+          cancelled + (booking.getStatus() == BookingStatus.CANCELLED ? 1 : 0),
+          revenue + amount);
+    }
+  }
+
+  public List<CategoryReport> report(String rawMonth) {
+    if (rawMonth == null || !rawMonth.matches("[0-9]{4}-(0[1-9]|1[0-2])") || rawMonth.startsWith("0000")) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "month must be a valid YYYY-MM");
+    }
+    YearMonth month = YearMonth.parse(rawMonth);
+    EnumMap<ClassCategory, CategoryReport> totals = new EnumMap<>(ClassCategory.class);
+    for (ClassCategory category : ClassCategory.values()) {
+      totals.put(category, new CategoryReport(category, 0, 0, 0));
+    }
+    for (Booking booking : bookingRepository.completedOrCancelled(month.atDay(1), month.atEndOfMonth())) {
+      ClassCategory category = booking.getTrainer().getCategory();
+      totals.put(category, totals.get(category).include(booking));
+    }
+    return List.copyOf(totals.values());
   }
 
   @Transactional

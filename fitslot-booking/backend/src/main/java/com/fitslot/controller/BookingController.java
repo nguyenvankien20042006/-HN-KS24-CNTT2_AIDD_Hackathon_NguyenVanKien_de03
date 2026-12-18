@@ -43,6 +43,23 @@ public class BookingController {
     return Map.of("history", bookingService.history(id));
   }
 
+  public record CancelRequest(String cancelledBy) {}
+
+  @PostMapping("/{id}/cancel")
+  public Map<String, Booking> cancel(@PathVariable Long id, @RequestBody CancelRequest request) {
+    return Map.of("booking", bookingService.cancel(id, request.cancelledBy()));
+  }
+
+  @PostMapping("/{id}/no-show")
+  public Map<String, Booking> noShow(@PathVariable Long id) {
+    return Map.of("booking", bookingService.markAbsent(id));
+  }
+
+  @GetMapping("/report")
+  public Map<String, List<BookingService.CategoryReport>> report(@RequestParam(required = false) String month) {
+    return Map.of("report", bookingService.report(month));
+  }
+
   @PostMapping
   public ResponseEntity<Map<String, Booking>> createBooking(@RequestBody CreateBookingRequest request) {
     Booking created = bookingService.createBooking(request);
