@@ -80,7 +80,7 @@ dialog p { line-height: 1.55; }
   .filter-row select { flex: 1; padding-inline: 4px; }
   .card { padding: 12px; }
   .bookings, .bookings tbody, .bookings tr { display: block; min-width: 0; }
-  .bookings thead { position: absolute; clip-path: inset(50%); }
+  .bookings thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .bookings tr { padding: 10px 0; border-top: 1px solid #cbd5e1; }
   .bookings td { display: block; padding: 3px 0; white-space: normal; overflow-wrap: anywhere; border: 0; }
   .bookings td[data-label] { display: grid; grid-template-columns: 88px 1fr; }
