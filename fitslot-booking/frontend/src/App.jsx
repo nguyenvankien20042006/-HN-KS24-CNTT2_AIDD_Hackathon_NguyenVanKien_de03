@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { createBooking, fetchBookings, fetchHealth, fetchTrainers, postBooking } from "./api/bookingsApi";
+import { createBooking, fetchBookings, fetchHealth, fetchTrainers, postBooking, fetchHistory } from "./api/bookingsApi";
 
 const INITIAL_FORM = {
   trainerId: "",
@@ -30,6 +30,7 @@ export default function App() {
   const [filters, setFilters] = useState({ status: "", category: "" });
   const [banner, setBanner] = useState(null);
 
+  const [panel, setPanel] = useState(null);
   const requestId = useRef(0);
   const [busy, setBusy] = useState(false);
 
@@ -72,9 +73,23 @@ export default function App() {
     setBusy(true);
     try {
       const data = await postBooking(`/${booking.id}/${action}`, payload);
-      const message = `#${booking.id} · ${STATUS_LABELS[data.booking.status]}`;
+      setPanel(null);
+      const message = action === "reschedule" ? `Đã đổi lịch #${booking.id} · Phí ${money(data.fee)}` : `#${booking.id} · ${STATUS_LABELS[data.booking.status]}`;
       setBanner({ type: "ok", text: message });
       await refreshList();
+    } catch (err) {
+      if (panel) setPanel({ ...panel, error: err.message });
+      else setBanner({ type: "err", text: err.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function showHistory(booking) {
+    setBusy(true);
+    try {
+      const { history } = await fetchHistory(booking.id);
+      setPanel({ booking, history });
     } catch (err) {
       setBanner({ type: "err", text: err.message });
     } finally {
@@ -154,12 +169,48 @@ export default function App() {
                 <td>
                   {booking.status === "BOOKED" && booking.sessionDate === today &&
                     <button disabled={busy} onClick={() => perform(booking, "check-in")}>Check-in</button>}
+                  {booking.status === "BOOKED" && booking.sessionDate > today && booking.rescheduleCount < 2 &&
+                    <button disabled={busy} onClick={() => setPanel({ booking })}>Đổi lịch</button>}
+                  <button className="secondary" disabled={busy} onClick={() => showHistory(booking)}>Lịch sử ({booking.rescheduleCount})</button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {panel && <BookingDialog {...panel} busy={busy} close={() => setPanel(null)} perform={perform} />}
     </div>
+  );
+}
+
+function BookingDialog({ booking, history, busy, close, perform, error }) {
+  const dialog = useRef(null);
+  useEffect(() => { dialog.current.showModal(); }, []);
+
+  function submit(event) {
+    event.preventDefault();
+    perform(booking, "reschedule", Object.fromEntries(new FormData(event.currentTarget)));
+  }
+
+  return (
+    <dialog ref={dialog} onCancel={close} aria-labelledby="dialog-title">
+      <h2 id="dialog-title">{history ? "Lịch sử đổi lịch" : "Đổi lịch"} #{booking.id}</h2>
+      <p>{booking.memberName} · {booking.sessionDate} · {booking.startTime}</p>
+      {error && <p role="alert" className="banner err">{error}</p>}
+      {history ? <>
+        <p>Đã đổi {booking.rescheduleCount} lần · Tổng phí {money(booking.rescheduleFee)}</p>
+        {!history.length && <p>Chưa có bản ghi chi tiết.</p>}
+        {history.map(item => <p key={item.id}>
+          {item.oldDate} {item.oldStartTime} → {item.newDate} {item.newStartTime}<br />
+          Phí {money(item.fee)} · Thực hiện ngày {item.changedDate}
+        </p>)}
+      </> : <form onSubmit={submit}>
+        <label>Ngày mới<input required type="date" name="newDate" defaultValue={booking.sessionDate} /></label>
+        <label>Giờ mới<input required type="time" step="1800" name="newStartTime" defaultValue={booking.startTime} /></label>
+        <p>Trước 12 giờ thu 10%, từ 12 giờ thu 20%, từ 17 giờ thu 30% giá buổi.</p>
+        <button disabled={busy}>Xác nhận đổi lịch</button>
+      </form>}
+      <button className="secondary" disabled={busy} onClick={close}>Đóng</button>
+    </dialog>
   );
 }

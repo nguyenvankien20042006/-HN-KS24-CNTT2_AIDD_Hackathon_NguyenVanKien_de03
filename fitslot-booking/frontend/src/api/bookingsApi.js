@@ -22,6 +22,10 @@ export async function fetchBookings({ status = "", category = "" } = {}) {
   return parseResponse(await fetch(`/api/bookings${query ? `?${query}` : ""}`));
 }
 
+export async function fetchHistory(id) {
+  return parseResponse(await fetch(`/api/bookings/${id}/history`));
+}
+
 export function createBooking(payload) {
   return postBooking("", payload);
 }
