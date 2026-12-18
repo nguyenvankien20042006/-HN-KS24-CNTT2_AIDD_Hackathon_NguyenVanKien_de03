@@ -124,3 +124,39 @@ dist/assets/index-i9bUIOwW.js   152.35 kB │ gzip: 49.20 kB
 ```
 
 Gradle không có bộ kiểm thử JUnit trong dự án. Kết quả trên được kiểm tra qua API thật và Chrome. npm cảnh báo cấu hình môi trường min-release-age, lệnh build hoàn tất với mã thoát 0.
+
+Kết quả tại commit 557b134, ngay trước khi bổ sung phần nhật ký này vào phiếu.
+
+```text
+> git log --oneline
+557b134 docs: record API and browser evidence and review three sample patch defects
+c6cf486 fix: prevent the hidden booking header from widening mobile screens
+fc1a41c feat: handle cancellations and no-shows and display monthly revenue
+999574f feat: validate rescheduling, round each fee and persist booking history
+6c9bfa7 feat: sort and filter sessions and check in same-day bookings
+52ce48b docs: define FitSlot rules, edge cases and verification plan
+b4305b2 chore: import unmodified FitSlot starter kit for exam 03
+
+> git diff --stat b4305b2 HEAD
+ AGENTS.md                                          |   9 +
+ PLAN.md                                            |   9 +
+ SPEC.md                                            |  33 ++++
+ .../com/fitslot/controller/BookingController.java  |  41 ++++-
+ .../java/com/fitslot/model/RescheduleEntry.java    |  54 ++++++
+ .../com/fitslot/repository/BookingRepository.java  |  23 ++-
+ .../fitslot/repository/RescheduleRepository.java   |   9 +
+ .../com/fitslot/repository/TrainerRepository.java  |   7 +
+ .../java/com/fitslot/service/BookingService.java   | 154 +++++++++++++++-
+ fitslot-booking/frontend/index.html                |   1 +
+ fitslot-booking/frontend/src/App.jsx               | 201 ++++++++++++++++++---
+ fitslot-booking/frontend/src/api/bookingsApi.js    |  19 +-
+ fitslot-booking/frontend/src/styles.css            |  47 ++++-
+ submission.md                                      | 184 ++++++++++++-------
+ 14 files changed, 684 insertions(+), 107 deletions(-)
+
+> git status
+On branch main
+nothing to commit, working tree clean
+```
+
+Phạm vi thay đổi gồm tài liệu, phiếu nộp, backend xử lý buổi tập và giao diện React. Tệp sample-agent.diff và database/init.sql giữ nguyên. Không có .env, thư mục build, bộ nhớ đệm Gradle, node_modules hay đầu ra Vite trong lịch sử Git.
