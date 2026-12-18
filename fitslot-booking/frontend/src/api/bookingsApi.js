@@ -14,16 +14,21 @@ export async function fetchTrainers() {
   return parseResponse(await fetch("/api/trainers"));
 }
 
-export async function fetchBookings({ status = "" } = {}) {
+export async function fetchBookings({ status = "", category = "" } = {}) {
   const params = new URLSearchParams();
   if (status) params.set("status", status);
+  if (category) params.set("category", category);
   const query = params.toString();
   return parseResponse(await fetch(`/api/bookings${query ? `?${query}` : ""}`));
 }
 
-export async function createBooking(payload) {
+export function createBooking(payload) {
+  return postBooking("", payload);
+}
+
+export async function postBooking(path, payload) {
   return parseResponse(
-    await fetch("/api/bookings", {
+    await fetch("/api/bookings" + path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),

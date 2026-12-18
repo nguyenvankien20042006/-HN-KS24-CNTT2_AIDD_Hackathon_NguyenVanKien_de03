@@ -19,8 +19,15 @@ public class BookingController {
   }
 
   @GetMapping
-  public Map<String, List<Booking>> listBookings(@RequestParam(required = false) String status) {
-    return Map.of("bookings", bookingService.listBookings(status));
+  public Map<String, List<Booking>> listBookings(
+      @RequestParam(required = false) String status,
+      @RequestParam(required = false) String category) {
+    return Map.of("bookings", bookingService.listBookings(status, category));
+  }
+
+  @PostMapping("/{id}/check-in")
+  public Map<String, Booking> checkIn(@PathVariable Long id) {
+    return Map.of("booking", bookingService.checkIn(id));
   }
 
   @PostMapping

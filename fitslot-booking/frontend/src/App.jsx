@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
-import { createBooking, fetchBookings, fetchHealth, fetchTrainers } from "./api/bookingsApi";
+import { useEffect, useRef, useState } from "react";
+import { createBooking, fetchBookings, fetchHealth, fetchTrainers, postBooking } from "./api/bookingsApi";
 
 const INITIAL_FORM = {
-  trainerId: "1",
+  trainerId: "",
   memberName: "",
-  sessionDate: "2026-12-24",
+  sessionDate: "",
   startTime: "09:00",
 };
 
@@ -27,13 +27,19 @@ export default function App() {
   const [trainers, setTrainers] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [form, setForm] = useState(INITIAL_FORM);
-  const [filters, setFilters] = useState({ status: "" });
+  const [filters, setFilters] = useState({ status: "", category: "" });
   const [banner, setBanner] = useState(null);
 
+  const requestId = useRef(0);
+  const [busy, setBusy] = useState(false);
+
   async function refreshList(nextFilters = filters) {
+    const current = ++requestId.current;
     try {
       const [healthData, bookingsData] = await Promise.all([fetchHealth(), fetchBookings(nextFilters)]);
+      if (current !== requestId.current) return;
       setToday(healthData.today);
+      setForm(prev => ({ ...prev, sessionDate: prev.sessionDate || healthData.today }));
       setBookings(bookingsData.bookings);
     } catch (err) {
       setBanner({ type: "err", text: err.message });
@@ -43,7 +49,10 @@ export default function App() {
   useEffect(() => {
     refreshList();
     fetchTrainers()
-      .then((data) => setTrainers(data.trainers))
+      .then(({ trainers }) => {
+        setTrainers(trainers);
+        setForm(prev => ({ ...prev, trainerId: prev.trainerId || trainers[0]?.id || "" }));
+      })
       .catch((err) => setBanner({ type: "err", text: err.message }));
   }, []);
 
@@ -52,10 +61,24 @@ export default function App() {
     try {
       const data = await createBooking({ ...form, trainerId: Number(form.trainerId) });
       setBanner({ type: "ok", text: `Đã đặt buổi #${data.booking.id}` });
-      setForm(INITIAL_FORM);
+      setForm({ ...form, memberName: "" });
       await refreshList();
     } catch (err) {
       setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function perform(booking, action, payload) {
+    setBusy(true);
+    try {
+      const data = await postBooking(`/${booking.id}/${action}`, payload);
+      const message = `#${booking.id} · ${STATUS_LABELS[data.booking.status]}`;
+      setBanner({ type: "ok", text: message });
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -70,7 +93,7 @@ export default function App() {
       <h1>FitSlot</h1>
       <div className="meta">Quản lý đặt buổi tập với huấn luyện viên · Ngày hệ thống: {today}</div>
 
-      {banner && <div className={`banner ${banner.type}`}>{banner.text}</div>}
+      {banner && <div role="status" className={`banner ${banner.type}`}>{banner.text}</div>}
 
       <div className="card">
         <h3>Đặt buổi tập</h3>
@@ -100,7 +123,11 @@ export default function App() {
 
       <div className="card">
         <div className="filter-row">
-          <select value={filters.status} onChange={(e) => changeFilter("status", e.target.value)}>
+          <select disabled={busy} aria-label="Loại lớp" value={filters.category} onChange={e => changeFilter("category", e.target.value)}>
+            <option value="">Tất cả loại lớp</option>
+            {Object.entries(CATEGORY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+          <select disabled={busy} aria-label="Trạng thái" value={filters.status} onChange={(e) => changeFilter("status", e.target.value)}>
             <option value="">Tất cả trạng thái</option>
             {Object.entries(STATUS_LABELS).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
@@ -110,7 +137,7 @@ export default function App() {
         <table>
           <thead>
             <tr>
-              <th>ID</th><th>Huấn luyện viên</th><th>Loại</th><th>Học viên</th><th>Ngày</th><th>Giờ</th><th>Giá buổi</th><th>Trạng thái</th>
+              <th>ID</th><th>Huấn luyện viên</th><th>Loại</th><th>Học viên</th><th>Ngày</th><th>Giờ</th><th>Giá buổi</th><th>Trạng thái</th><th>Thao tác</th>
             </tr>
           </thead>
           <tbody>
@@ -124,6 +151,10 @@ export default function App() {
                 <td>{booking.startTime} - {booking.endTime}</td>
                 <td>{money(booking.price)}</td>
                 <td>{STATUS_LABELS[booking.status] || booking.status}</td>
+                <td>
+                  {booking.status === "BOOKED" && booking.sessionDate === today &&
+                    <button disabled={busy} onClick={() => perform(booking, "check-in")}>Check-in</button>}
+                </td>
               </tr>
             ))}
           </tbody>

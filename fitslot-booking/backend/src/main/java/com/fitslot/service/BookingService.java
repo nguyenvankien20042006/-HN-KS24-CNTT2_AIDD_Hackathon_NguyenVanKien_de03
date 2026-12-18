@@ -5,6 +5,8 @@ import com.fitslot.exception.ApiException;
 import com.fitslot.model.Booking;
 import com.fitslot.model.BookingStatus;
 import com.fitslot.model.Trainer;
+import com.fitslot.model.ClassCategory;
+import org.springframework.transaction.annotation.Transactional;
 import com.fitslot.repository.BookingRepository;
 import com.fitslot.repository.TrainerRepository;
 import java.time.LocalDate;
@@ -79,7 +81,7 @@ public class BookingService {
   }
 
   /** Sessions are listed by session date, then start time (earliest first), then id. */
-  public List<Booking> listBookings(String statusFilter) {
+  public List<Booking> listBookings(String statusFilter, String categoryFilter) {
     BookingStatus status = null;
     if (statusFilter != null && !statusFilter.isEmpty()) {
       try {
@@ -89,12 +91,31 @@ public class BookingService {
       }
     }
 
-    List<Booking> bookings = bookingRepository.findAllByOrderByStartTimeAscSessionDateAsc();
-    if (status != null) {
-      final BookingStatus targetStatus = status;
-      bookings = bookings.stream().filter(b -> b.getStatus() == targetStatus).toList();
+    try {
+      ClassCategory category = categoryFilter == null ? null : ClassCategory.valueOf(categoryFilter);
+      return bookingRepository.search(status, category);
+    } catch (IllegalArgumentException ex) {
+      throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid category filter");
     }
-    return bookings;
+  }
+
+  private Booking requireBooked(Long id) {
+    Booking booking = bookingRepository.findForUpdate(id)
+        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Booking not found"));
+    if (booking.getStatus() != BookingStatus.BOOKED) {
+      throw new ApiException(HttpStatus.CONFLICT, "Only BOOKED sessions can be changed");
+    }
+    return booking;
+  }
+
+  @Transactional
+  public Booking checkIn(Long id) {
+    Booking booking = requireBooked(id);
+    if (!booking.getSessionDate().equals(getToday())) {
+      throw new ApiException(HttpStatus.CONFLICT, "Check-in is only allowed on the session date");
+    }
+    booking.setStatus(BookingStatus.CHECKED_IN);
+    return booking;
   }
 
   private boolean trainerIsBusy(Trainer trainer, LocalDate date, LocalTime start) {
